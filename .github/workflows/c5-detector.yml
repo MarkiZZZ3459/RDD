@@ -1,0 +1,38 @@
+name: C5 RSSI regressions
+
+on:
+  push:
+    paths:
+      - tests/test-c5-rssi-regressions.cjs
+      - .github/workflows/c5-detector.yml
+  pull_request:
+    paths:
+      - tests/test-c5-rssi-regressions.cjs
+      - .github/workflows/c5-detector.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detector:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the detector from RDD 1.4.14
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output /tmp/rdd.rddupdate \
+            https://github.com/MarkiZZZ3459/RDD/releases/download/app-v1.4.14/RDD-Windows-Update.rddupdate
+          echo '85bf1f2cea6b0525ea4281e166227d8f038bcd1b490369de8742e11704923412  /tmp/rdd.rddupdate' | sha256sum --check
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const { gunzipSync } = require('node:zlib');
+          const bytes = fs.readFileSync('/tmp/rdd.rddupdate');
+          const release = JSON.parse(gunzipSync(bytes.subarray(64), { maxOutputLength: 64 * 1024 * 1024 }));
+          assert.equal(release.format, 'rdd-win-portable-1');
+          assert.equal(release.version, '1.4.14');
+          fs.writeFileSync('/tmp/c5-live.cjs', Buffer.from(release.files['c5-live.cjs'], 'base64'));
+          NODE
+          node tests/test-c5-rssi-regressions.cjs /tmp/c5-live.cjs
